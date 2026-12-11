@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard | ResumeAI</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main class="container page">
+  <div class="page-head">
+    <div><h1 id="welcome">Dashboard</h1><p class="muted">A quick summary of your account and latest resumes.</p></div>
+    <a class="btn btn-primary" href="upload.html">+ Upload New Resume</a>
+  </div>
+  <div id="notice"></div>
+
+  <div class="grid grid-3" style="margin-bottom:24px">
+    <div class="card stat"><span class="num" id="statResumes">-</span><span class="label">Resumes uploaded</span></div>
+    <div class="card stat"><span class="num" id="statRoles">-</span><span class="label">Job roles available</span></div>
+    <div class="card stat"><span class="num" style="font-size:1.4rem;padding-top:8px" id="statAccount">-</span><span class="label">Account type</span></div>
+  </div>
+
+  <h2>Recent resumes</h2>
+  <div id="recent"><div class="loading"><span class="spinner lg"></span> Loading...</div></div>
+
+  <div class="notice info" style="margin-top:24px">AI feedback, skill-gap analysis and career recommendations will appear here in the next phase of the project.</div>
+</main>
+<div id="site-footer"></div>
+<script src="js/app.js"></script>
+<script>
+  if (initPage({ auth: true, active: "dashboard" })) {
+    const notice = document.getElementById("notice");
+    if (new URLSearchParams(location.search).get("denied")) showNotice(notice, "error", "That page is only for administrators.");
+    (async () => {
+      try {
+        const [profile, resumes, roles] = await Promise.all([api("/api/users/profile"), api("/api/resumes"), api("/api/job-roles")]);
+        Auth.setUser({ id: profile.id, role: profile.role, name: profile.fullName });
+        document.getElementById("welcome").textContent = "Welcome back, " + profile.fullName;
+        document.getElementById("statResumes").textContent = resumes.length;
+        document.getElementById("statRoles").textContent = roles.length;
+        document.getElementById("statAccount").innerHTML = '<span class="badge' + (profile.role === "ADMIN" ? " admin" : "") + '">' + esc(profile.role === "ADMIN" ? "Administrator" : "Student / Job seeker") + "</span>";
+
+        const box = document.getElementById("recent");
+        if (!resumes.length) {
+          box.innerHTML = '<div class="card empty"><div class="big">&#128196;</div><p>You have not uploaded any resume yet.</p><a class="btn btn-primary" href="upload.html">Upload your first resume</a></div>';
+        } else {
+          box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Resume</th><th>Uploaded</th></tr></thead><tbody>' +
+            resumes.slice(0, 5).map(r => "<tr><td>" + esc(r.fileName) + "</td><td>" + fmtDate(r.uploadedAt) + "</td></tr>").join("") +
+            '</tbody></table></div><p style="margin-top:12px"><a href="resumes.html">View all resumes</a></p>';
+        }
+      } catch (err) {
+        showNotice(notice, "error", err.message);
+        document.getElementById("recent").innerHTML = "";
+      }
+    })();
+  }
+</script>
+</body>
+</html>
