@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload Resume | ResumeAI</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main class="container page">
+  <div class="page-head"><div><h1>Upload Resume</h1><p class="muted">Upload a text-based PDF resume (maximum 5 MB).</p></div></div>
+  <div id="notice"></div>
+  <div class="grid grid-2">
+    <div class="card">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a PDF resume">
+        <div class="big">&#128228;</div>
+        <p><strong>Drag and drop your PDF here</strong><br><span class="muted">or click to browse files</span></p>
+        <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden>
+      </div>
+      <div id="fileInfo"></div>
+      <div class="field" style="margin-top:18px">
+        <label for="roleSelect">Target job role (optional)</label>
+        <select id="roleSelect"><option value="">Select a role</option></select>
+        <div class="hint">Used for skill-gap analysis in the next phase.</div>
+      </div>
+      <div id="roleSkills" class="chips"></div>
+      <button class="btn btn-primary btn-block" id="uploadBtn" style="margin-top:18px" disabled>Upload Resume</button>
+    </div>
+    <div class="card">
+      <h3>Tips</h3>
+      <ul class="muted">
+        <li>Use a text-based PDF. A scanned image cannot be read.</li>
+        <li>Pick the role you are applying for.</li>
+        <li>Your uploaded resumes are saved under "My Resumes".</li>
+      </ul>
+      <div id="result"></div>
+    </div>
+  </div>
+</main>
+<div id="site-footer"></div>
+<script src="js/app.js"></script>
+<script>
+  if (initPage({ auth: true, active: "upload" })) {
+    const MAX = 5 * 1024 * 1024;
+    const drop = document.getElementById("dropzone"), input = document.getElementById("fileInput"), info = document.getElementById("fileInfo");
+    const btn = document.getElementById("uploadBtn"), notice = document.getElementById("notice"), result = document.getElementById("result");
+    const roleSel = document.getElementById("roleSelect"), roleSkills = document.getElementById("roleSkills");
+    let file = null, roles = [];
+
+    function pick(f) {
+      showNotice(notice, "", ""); result.innerHTML = "";
+      if (!f) return;
+      if (!/\.pdf$/i.test(f.name)) { reset(); return showNotice(notice, "error", "Only PDF files are allowed."); }
+      if (f.size === 0) { reset(); return showNotice(notice, "error", "This file is empty."); }
+      if (f.size > MAX) { reset(); return showNotice(notice, "error", "The file is too large. The maximum size is 5 MB."); }
+      file = f; btn.disabled = false;
+      info.innerHTML = '<div class="file-pill"><span>&#128196; ' + esc(f.name) + " (" + fmtSize(f.size) + ')</span><button class="btn btn-outline btn-sm" id="clearFile" type="button">Remove</button></div>';
+      document.getElementById("clearFile").addEventListener("click", reset);
+    }
+    function reset() { file = null; input.value = ""; info.innerHTML = ""; btn.disabled = true; }
+
+    drop.addEventListener("click", () => input.click());
+    drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+    input.addEventListener("change", () => pick(input.files[0]));
+    ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+    ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+    drop.addEventListener("drop", e => pick(e.dataTransfer.files[0]));
+
+    roleSel.addEventListener("change", () => {
+      const r = roles.find(x => String(x.id) === roleSel.value);
+      roleSkills.innerHTML = r ? "<strong class='small'>Required skills:</strong><br>" + r.skills.map(s => '<span class="chip">' + esc(s) + "</span>").join("") : "";
+    });
+    api("/api/job-roles").then(list => {
+      roles = list;
+      list.forEach(r => { const o = document.createElement("option"); o.value = r.id; o.textContent = r.title; roleSel.appendChild(o); });
+    }).catch(() => { /* the role list is optional here */ });
+
+    btn.addEventListener("click", async () => {
+      if (!file) return;
+      showNotice(notice, "", ""); result.innerHTML = "";
+      const form = new FormData(); form.append("file", file);
+      setLoading(btn, true, "Uploading...");
+      try {
+        const r = await api("/api/resumes/upload", { method: "POST", form });
+        const text = r.extractedText || "";
+        result.innerHTML = '<hr style="border:none;border-top:1px solid var(--border);margin:18px 0">' +
+          '<div class="notice success">Resume uploaded successfully.</div>' +
+          "<p><strong>" + esc(r.fileName) + "</strong><br><span class='muted small'>" + fmtDate(r.uploadedAt) + " - " + text.length + " characters extracted</span></p>" +
+          "<strong class='small'>Extracted text (preview)</strong><pre class='text-preview'>" + esc(text.slice(0, 900)) + (text.length > 900 ? "\n..." : "") + "</pre>" +
+          '<a class="btn btn-outline btn-sm" href="resumes.html">View my resumes</a>';
+        toast("success", "Resume uploaded");
+        reset();
+      } catch (err) {
+        showNotice(notice, "error", err.message);
+      } finally {
+        setLoading(btn, false); btn.disabled = !file;
+      }
+    });
+  }
+</script>
+</body>
+</html>

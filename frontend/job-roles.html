@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Roles | ResumeAI</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main class="container page">
+  <div class="page-head">
+    <div><h1>Job Roles</h1><p class="muted">Browse roles and the skills they require.</p></div>
+    <div class="field" style="margin:0;min-width:240px"><label class="sr-only" for="search">Search roles</label><input id="search" type="search" placeholder="Search roles or skills"></div>
+  </div>
+  <div id="notice"></div>
+  <div id="roles"><div class="loading"><span class="spinner lg"></span> Loading...</div></div>
+</main>
+<div id="site-footer"></div>
+<script src="js/app.js"></script>
+<script>
+  if (initPage({ auth: true, active: "roles" })) {
+    const box = document.getElementById("roles"), notice = document.getElementById("notice"), search = document.getElementById("search");
+    let roles = [];
+    function render() {
+      const q = search.value.trim().toLowerCase();
+      const shown = roles.filter(r => !q || r.title.toLowerCase().includes(q) || r.skills.some(s => s.toLowerCase().includes(q)));
+      if (!shown.length) { box.innerHTML = '<div class="card empty"><div class="big">&#128269;</div><p>No roles match your search.</p></div>'; return; }
+      box.innerHTML = '<div class="grid grid-auto">' + shown.map(r =>
+        '<div class="card"><h3>' + esc(r.title) + '</h3><span class="badge">' + esc(r.industry || "General") + "</span>" +
+        '<p class="muted" style="margin-top:10px">' + esc(r.description || "") + "</p>" +
+        "<strong class='small'>Required skills</strong>" +
+        '<div class="chips">' + r.skills.map(s => '<span class="chip">' + esc(s) + "</span>").join("") + "</div></div>").join("") + "</div>";
+    }
+    search.addEventListener("input", render);
+    api("/api/job-roles").then(r => { roles = r; render(); }).catch(err => { box.innerHTML = ""; showNotice(notice, "error", err.message); });
+  }
+</script>
+</body>
+</html>

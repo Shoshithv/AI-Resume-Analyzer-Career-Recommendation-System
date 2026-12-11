@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Resumes | ResumeAI</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main class="container page">
+  <div class="page-head">
+    <div><h1>My Resumes</h1><p class="muted">All the resumes you have uploaded.</p></div>
+    <a class="btn btn-primary" href="upload.html">+ Upload New Resume</a>
+  </div>
+  <div id="notice"></div>
+  <div id="list"><div class="loading"><span class="spinner lg"></span> Loading...</div></div>
+</main>
+<div id="site-footer"></div>
+<script src="js/app.js"></script>
+<script>
+  if (initPage({ auth: true, active: "resumes" })) {
+    const list = document.getElementById("list"), notice = document.getElementById("notice");
+    let items = [];
+
+    function render() {
+      if (!items.length) {
+        list.innerHTML = '<div class="card empty"><div class="big">&#128196;</div><p>No resumes yet. Upload a PDF to get started.</p><a class="btn btn-primary" href="upload.html">Upload Resume</a></div>';
+        return;
+      }
+      list.innerHTML = '<div class="table-wrap"><table><thead><tr><th>#</th><th>Resume</th><th>Uploaded</th><th>Actions</th></tr></thead><tbody>' +
+        items.map((r, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(r.fileName) + "</td><td>" + fmtDate(r.uploadedAt) + "</td>" +
+          '<td class="actions"><button class="btn btn-outline btn-sm" data-view="' + r.id + '">View</button>' +
+          '<button class="btn btn-danger btn-sm" data-del="' + r.id + '">Delete</button></td></tr>').join("") +
+        "</tbody></table></div>";
+    }
+
+    list.addEventListener("click", async e => {
+      const viewId = e.target.dataset.view, delId = e.target.dataset.del;
+      if (viewId) {
+        const btn = e.target; setLoading(btn, true, "Loading...");
+        try {
+          const r = await api("/api/resumes/" + viewId);
+          showModal({ title: r.fileName, html: "<p class='muted small'>Uploaded " + fmtDate(r.uploadedAt) + "</p><pre class='text-preview' style='max-height:50vh'>" + esc(r.extractedText) + "</pre>", buttons: [{ label: "Close", value: true, className: "btn-primary" }] });
+        } catch (err) { toast("error", err.message); }
+        setLoading(btn, false);
+      } else if (delId) {
+        const r = items.find(x => String(x.id) === delId);
+        if (!(await confirmDialog("Delete resume", 'Delete "' + r.fileName + '"? This cannot be undone.', "Delete", true))) return;
+        try {
+          await api("/api/resumes/" + delId, { method: "DELETE" });
+          items = items.filter(x => String(x.id) !== delId); render(); toast("success", "Resume deleted");
+        } catch (err) { toast("error", err.message); }
+      }
+    });
+
+    api("/api/resumes").then(r => { items = r; render(); })
+      .catch(err => { list.innerHTML = ""; showNotice(notice, "error", err.message); });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Panel | ResumeAI</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main class="container page">
+  <div class="page-head"><div><h1>Admin Panel</h1><p class="muted">Manage job roles and see registered users.</p></div></div>
+  <div class="tabs" role="tablist">
+    <button class="tab active" role="tab" id="tabRoles" aria-selected="true">Job Roles</button>
+    <button class="tab" role="tab" id="tabUsers" aria-selected="false">Users</button>
+  </div>
+
+  <section id="panelRoles">
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Add job role</h3>
+        <div id="roleNotice"></div>
+        <form id="roleForm" novalidate>
+          <div class="field"><label for="title">Job title</label><input id="title" name="title" type="text" placeholder="e.g. Backend Developer" maxlength="100"></div>
+          <div class="field"><label for="industry">Industry</label><input id="industry" name="industry" type="text" placeholder="e.g. Software"></div>
+          <div class="field"><label for="description">Description</label><textarea id="description" name="description" rows="3" placeholder="Short description of the role"></textarea></div>
+          <div class="field"><label for="skills">Required skills (comma separated)</label><input id="skills" name="skills" type="text" placeholder="Java, Spring Boot, MySQL"></div>
+          <button class="btn btn-primary" id="addBtn" type="submit">Add Job Role</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Existing job roles</h3>
+        <div id="rolesList"><div class="loading"><span class="spinner lg"></span> Loading...</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="panelUsers" hidden>
+    <div id="usersNotice"></div>
+    <div id="usersList"><div class="loading"><span class="spinner lg"></span> Loading...</div></div>
+  </section>
+</main>
+<div id="site-footer"></div>
+<script src="js/app.js"></script>
+<script>
+  if (initPage({ auth: true, admin: true, active: "admin" })) {
+    const tabRoles = document.getElementById("tabRoles"), tabUsers = document.getElementById("tabUsers");
+    const panelRoles = document.getElementById("panelRoles"), panelUsers = document.getElementById("panelUsers");
+    let usersLoaded = false;
+
+    function show(which) {
+      const roles = which === "roles";
+      panelRoles.hidden = !roles; panelUsers.hidden = roles;
+      tabRoles.classList.toggle("active", roles); tabUsers.classList.toggle("active", !roles);
+      tabRoles.setAttribute("aria-selected", roles); tabUsers.setAttribute("aria-selected", !roles);
+      if (!roles && !usersLoaded) loadUsers();
+    }
+    tabRoles.addEventListener("click", () => show("roles"));
+    tabUsers.addEventListener("click", () => show("users"));
+
+    /* job roles */
+    const rolesList = document.getElementById("rolesList");
+    function loadRoles() {
+      api("/api/job-roles").then(roles => {
+        rolesList.innerHTML = roles.length
+          ? '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Title</th><th>Required skills</th></tr></thead><tbody>' +
+            roles.map(r => "<tr><td>" + r.id + "</td><td>" + esc(r.title) + "</td><td>" + r.skills.map(s => '<span class="chip">' + esc(s) + "</span>").join("") + "</td></tr>").join("") + "</tbody></table></div>"
+          : '<div class="empty">No job roles yet.</div>';
+      }).catch(err => { rolesList.innerHTML = ""; showNotice(document.getElementById("roleNotice"), "error", err.message); });
+    }
+    loadRoles();
+
+    const form = document.getElementById("roleForm"), addBtn = document.getElementById("addBtn"), roleNotice = document.getElementById("roleNotice");
+    form.addEventListener("submit", async e => {
+      e.preventDefault(); clearErrors(form); showNotice(roleNotice, "", "");
+      const title = form.title.value.trim();
+      const skills = [...new Set(form.skills.value.split(",").map(s => s.trim()).filter(Boolean))];
+      let ok = true;
+      if (title.length < 2) { setError(form.title, "Job title is required (at least 2 characters)"); ok = false; }
+      if (!skills.length) { setError(form.skills, "Enter at least one skill, separated by commas"); ok = false; }
+      if (!ok) return;
+      setLoading(addBtn, true, "Adding...");
+      try {
+        await api("/api/admin/job-roles", { method: "POST", body: { title, industry: form.industry.value.trim() || null, description: form.description.value.trim() || null, skills } });
+        toast("success", 'Job role "' + title + '" added'); form.reset(); loadRoles();
+      } catch (err) {
+        if (err.status === 409) setError(form.title, err.message);
+        else if (!(err.status === 400 && applyServerErrors(form, err.errors))) showNotice(roleNotice, "error", err.message);
+      } finally { setLoading(addBtn, false); }
+    });
+
+    /* users */
+    function loadUsers() {
+      const box = document.getElementById("usersList");
+      api("/api/admin/users").then(users => {
+        usersLoaded = true;
+        box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>' +
+          users.map(u => "<tr><td>" + u.id + "</td><td>" + esc(u.fullName) + "</td><td>" + esc(u.email) + '</td><td><span class="badge' + (u.role === "ADMIN" ? " admin" : "") + '">' + esc(u.role) + "</span></td></tr>").join("") + "</tbody></table></div>";
+      }).catch(err => { box.innerHTML = ""; showNotice(document.getElementById("usersNotice"), "error", err.message); });
+    }
+  }
+</script>
+</body>
+</html>
